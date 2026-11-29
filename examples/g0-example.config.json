@@ -1,0 +1,10 @@
+{
+  "name": "matterbridge-example-dynamic-platform",
+  "type": "DynamicPlatform",
+  "whiteList": ["Dimmer", "Thermostat (Auto)"],
+  "blackList": [],
+  "useInterval": false,
+  "enableServerRvc": false,
+  "debug": false,
+  "unregisterOnShutdown": false
+}

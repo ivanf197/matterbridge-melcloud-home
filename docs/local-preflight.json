@@ -1,0 +1,52 @@
+{
+  "at": "2026-11-29T08:55:33.815Z",
+  "scope": "LOCAL_SOCKET_PREFLIGHT_ONLY; not discovery, commissioning, CASE or G0 PASS",
+  "runtime": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "android": {
+    "ro.product.manufacturer": null,
+    "ro.product.model": null,
+    "ro.build.version.release": null,
+    "ro.build.version.sdk": null,
+    "ro.product.cpu.abilist": null
+  },
+  "interfaces": [],
+  "checks": [
+    {
+      "name": "os.networkInterfaces",
+      "status": "FAIL",
+      "code": "ERR_SYSTEM_ERROR",
+      "syscall": "uv_interface_addresses",
+      "errno": 1
+    },
+    {
+      "name": "udp4.bind.ephemeral",
+      "status": "PASS"
+    },
+    {
+      "name": "udp6.bind.ephemeral",
+      "status": "PASS"
+    },
+    {
+      "name": "udp4.bind.mdns5353",
+      "status": "PASS"
+    },
+    {
+      "name": "udp6.bind.mdns5353",
+      "status": "PASS"
+    },
+    {
+      "name": "multicast.perInterface",
+      "status": "BLOCKED",
+      "code": "NO_INTERFACE_INVENTORY"
+    }
+  ],
+  "memoryMiB": {
+    "total": 9967,
+    "free": 9202
+  },
+  "localPreflight": "FAIL"
+}

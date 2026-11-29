@@ -1,0 +1,96 @@
+{
+  "checkedAt": "2026-11-29",
+  "repositories": [
+    {
+      "repository": "Luligu/matterbridge",
+      "sha": "501eedbab4f1495776aed3b91567bc786174e949",
+      "license": "Apache-2.0",
+      "sourceVersion": "3.11.5"
+    },
+    {
+      "repository": "Luligu/matterbridge-plugin-template",
+      "sha": "0df695e91da2c141ea57d268245d104598eac36e",
+      "license": "Apache-2.0",
+      "sourceVersion": "2.2.2"
+    },
+    {
+      "repository": "Luligu/matterbridge-example-dynamic-platform",
+      "sha": "639238e0229893c99e849945d8bd9006e71509aa",
+      "license": "Apache-2.0",
+      "sourceVersion": "3.1.2"
+    },
+    {
+      "repository": "matter-js/matter.js",
+      "sha": "e78121e245d8909e1e1d68931cf68dcf7e164154",
+      "license": "Apache-2.0",
+      "sourceVersion": null
+    },
+    {
+      "repository": "mgcrea/homebridge-melcloud-home",
+      "sha": "b59c937b658700215685b832effdece99baa3fa5",
+      "license": "MIT",
+      "sourceVersion": "0.2.5"
+    },
+    {
+      "repository": "mehmetc/matterbridge-daikin-onecta",
+      "sha": "0d98fe8c46e3a59a6e0d0907a13322d103cf7ed4",
+      "license": "Apache-2.0",
+      "sourceVersion": "0.1.1"
+    },
+    {
+      "repository": "andrew-blake/melcloudhome",
+      "sha": "ef79062a1dadffb3c44ea70db7015395b7935aac",
+      "license": "MIT",
+      "sourceVersion": null
+    },
+    {
+      "repository": "homebridge/homebridge",
+      "sha": "bd22b19a0c7f42827758d7420e839f682ffd7dd6",
+      "license": "Apache-2.0",
+      "sourceVersion": "2.5.0"
+    },
+    {
+      "repository": "GELBAS/homebridge-to-matter",
+      "sha": "28cfcab8c4956070d7ad51e461fcad335c7433e8",
+      "license": "UNKNOWN",
+      "sourceVersion": "0.1.0"
+    },
+    {
+      "repository": "tountoun66/Bridge-melhome-cloudflare",
+      "sha": "0870e1e61679dbb784561bc007c8cf0c66f48ec7",
+      "license": "UNKNOWN",
+      "sourceVersion": "1.0.0"
+    },
+    {
+      "repository": "tountoun66/Melhome-app",
+      "sha": "dcec69abd7c2d03aa056d508657f7b965c5b4e79",
+      "license": "UNKNOWN",
+      "sourceVersion": null
+    },
+    {
+      "repository": "tountoun66/melhome-bridge",
+      "sha": "6b8ef8ec5795af16d42d9ea0269d26322d7e750d",
+      "license": "UNKNOWN",
+      "sourceVersion": "2.0.0"
+    }
+  ],
+  "runtime": {
+    "matterbridge": {
+      "version": "3.11.5",
+      "sha": "501eedbab4f1495776aed3b91567bc786174e949"
+    },
+    "example": {
+      "version": "3.1.1",
+      "sha": "66a3c74b160b8417646acd7cc80b8a3cfa188a2f"
+    },
+    "matterjs": {
+      "version": "0.18.1",
+      "sha": "888ae8ac4ffe4d495d13bc998f07f1dd3a5dfb1c"
+    },
+    "node": {
+      "major": 24,
+      "termuxRecipe": "24.22.3",
+      "termuxPackagesSha": "cf9876725d706c9ca64b9b8d07c472d5c85bb605"
+    }
+  }
+}
