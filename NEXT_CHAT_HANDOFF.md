@@ -16,7 +16,7 @@
 - Подготовлены runbook, config официального примера, минимальный Node diagnostic probe и shell wrapper.
 - Оригинальная пара npm: Matterbridge 3.11.5 + example 3.1.1; Node 24, Matter.js 0.18.1.
 - Linux install/CLI/import API smoke прошли. Runtime заблокирован запретом networkInterfaces в удалённой среде; CLI ошибочно вернул 0. Не маскировать ошибку monkeypatch.
-- Аппаратного доступа и результатов нет, модель приставки/Google-хаба неизвестна. Следующее действие — получить эти модели и preflight на приставке, затем пройти runbook. Не запускать 24 часа ожидания в удалённом CI.
+- По указанию владельца сейчас проверяется телефон. Начать с раздела [«Проверка на телефоне»](docs/G0-TERMUX.md#phone), получить сетевой отчёт из Termux по Wi-Fi и затем проверить запуск оригинального моста и UI. Результаты заносить в раздел телефона в android-validation.md. Проверка приставки отложена; её модель, HDMI-CEC и суточный тест для этого шага не требуются.
 - Mitsubishi implementation НЕ НАЧАТА; ни template scaffold, ни runtime кода, ни workflow нет. Actions не запускать без команды пользователя.
 - MIT upstream клиента подтверждён, но defaults capabilities, topology semantics, atomic token storage, concurrent 401 и redaction требуют G1 review. Npm template latest устарел относительно GitHub.
 - Прямая официальная MELCloud Home → Google для региона владельца не подтверждена; проверить текущий каталог в его Google Home до G2.
