@@ -35,3 +35,17 @@ CLI exit: 0
 Полный безопасный результат локального probe: local-preflight.json. Ни commissioning codes, ни fabric storage в комплект не включены. Ограничение удалённого Linux не экстраполируется на Android TV Box.
 
 GitHub Actions: **0 запусков**. Компиляция плагина: NOT APPLICABLE — кода Mitsubishi нет. Upstream tests: NOT RUN. Полный vulnerability audit: NOT RUN. Никакие тесты на реальных кондиционерах не выполнялись.
+
+
+## Обычное Android-приложение — 30 ноября 2026
+
+[Прогон Android G0 APK](https://github.com/ivanf197/matterbridge-melcloud-home/actions/runs/46480604019) завершился успешно. Коммит `8aca71a41bfccee662923067050494bf37f77da6`, дерево `67e4f78bd004a8c22c8c0b7951ef1771c72576db`.
+
+| Проверка | Результат |
+|---|---|
+| Инкрементальная сборка на GitHub | Четыре проверенных cache hit: npm-пакеты, Node/libc++, launcher, Java/D8. Упаковка, подпись и проверка выполнены. |
+| Официальная подпись проекта | APK проверен apksigner. DER сертификата совпал с сертификатом из ANDROID_SIGNING_IDENTITY. |
+| Повторная проверка скачанного APK | Верный хэш артефакта GitHub, подпись APK v3, package org.melcloudhome.bridge, versionCode 6, Android API 37, ABI arm64-v8a. |
+| SHA-256 APK | `2716725bbf496ff7e7e6067d03579b382a2addd945785b747b3342e7587354d2` |
+| SHA-256 сертификата | `7f4132565f4ed4b1f87f97ea4eb16a1804ca6b75f609f1f4e7fba0f0119424c6` |
+| Работа моста, обновление поверх установленной версии и управление с выключенным экраном | NOT RUN на телефоне. |

@@ -17,9 +17,11 @@ with tempfile.TemporaryDirectory() as folder:
     for file, field in ((key, "key"), (cert, "cert")):
         file.write_bytes(base64.b64decode(identity[field], validate=True))
         file.chmod(0o600)
+    expected = (Path(__file__).resolve().parents[1] / "signing/certificate.sha256").read_text().strip()
+    if hashlib.sha256(cert.read_bytes()).hexdigest() != expected:
+        raise ValueError("Signing identity differs from the installed app certificate")
     subprocess.run([tools / "apksigner", "sign", "--key", key, "--cert", cert, "--out", output, source], check=True)
     verification = subprocess.check_output([tools / "apksigner", "verify", "--verbose", "--print-certs-pem", output], text=True)
-    expected = hashlib.sha256(cert.read_bytes()).hexdigest()
     pem_blocks = re.findall(r"-----BEGIN CERTIFICATE-----([^-]+)-----END CERTIFICATE-----", verification)
     actual = {hashlib.sha256(base64.b64decode(block)).hexdigest() for block in pem_blocks}
     if actual != {expected}:

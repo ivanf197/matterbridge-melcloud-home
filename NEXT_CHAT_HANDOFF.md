@@ -17,7 +17,8 @@
 - Оригинальная пара npm: Matterbridge 3.11.5 + example 3.1.1; Node 24, Matter.js 0.18.1.
 - Linux install/CLI/import API smoke прошли. Runtime заблокирован запретом networkInterfaces в удалённой среде; CLI ошибочно вернул 0. Не маскировать ошибку monkeypatch.
 - Текущий стенд — телефон. Владелец устанавливает APK, даёт доступ к LAN и проверяет виртуальный термостат. При проблеме нужна встроенная диагностика. Приставку проверим отдельно.
-- Реализация Mitsubishi отложена до аппаратного G0. Сборки перенесены в GitHub Actions. Запуск по запросу; main не запускает автоматическую сборку. Для подписанного APK нужен ANDROID_SIGNING_IDENTITY.
+- Проверенный артефакт телефона: ARM64, versionCode 6, commit 8aca71a4. Все четыре группы восстановлены из кэша, подпись и загрузка прошли. Ожидаем результат запуска на телефоне. Подробности в docs/test-report.md.
+- Реализация Mitsubishi отложена до аппаратного G0. Сборки перенесены в GitHub Actions. Запуск по запросу; main не запускает автоматическую сборку. ANDROID_SIGNING_IDENTITY проверен в GitHub Actions; публичный отпечаток закреплён в android/signing/certificate.sha256.
 - MIT upstream клиента подтверждён, но defaults capabilities, topology semantics, atomic token storage, concurrent 401 и redaction требуют G1 review. Npm template latest устарел относительно GitHub.
 - Прямая официальная MELCloud Home → Google для региона владельца не подтверждена; проверить текущий каталог в его Google Home до G2.
 
