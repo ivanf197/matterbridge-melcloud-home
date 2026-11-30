@@ -43,7 +43,7 @@ public final class BridgeService extends Service {
     private volatile String watchdogFailure = "";
     private volatile long readySince;
     private volatile long bridgeStarted;
-    private static final int DEFAULT_PORT = 5540, PORT_COUNT = 4;
+    private static final int DEFAULT_PORT = 55440, PORT_COUNT = 4;
     private int serverPort, portsTried;
     private boolean retryPort;
     private final Map<Network, String> localNetworks = new HashMap<>();
@@ -222,6 +222,7 @@ public final class BridgeService extends Service {
             if (!registered) throw new IOException("Upstream не подтвердил регистрацию примера");
             setPhase("Запуск оригинального Matterbridge");
             serverPort = prefs().getInt("lastOnlinePort", DEFAULT_PORT);
+            if (serverPort < DEFAULT_PORT || serverPort >= DEFAULT_PORT + PORT_COUNT) serverPort = DEFAULT_PORT;
             for (portsTried = 1; portsTried <= PORT_COUNT; portsTried++) {
                 if (stopping) throw new InterruptedException();
                 trace.beginServer();

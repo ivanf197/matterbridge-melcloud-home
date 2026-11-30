@@ -1,1 +1,1 @@
-G0: test Matter UDP port conflict recovery on the phone.
+G0: give the Android bridge a separate default unicast port.
