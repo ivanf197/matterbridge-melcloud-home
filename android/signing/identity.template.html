@@ -1,0 +1,48 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Ключ подписи Matterbridge G0</title>
+<style>body{font:18px system-ui;max-width:42rem;margin:auto;padding:24px;color:#182733}button,a{font:inherit}button{margin:6px 6px 6px 0;padding:10px}textarea{box-sizing:border-box;width:100%;height:6rem}code{overflow-wrap:anywhere}p{line-height:1.5}</style>
+<h1>Ключ подписи Android</h1>
+<p>Открой файл в браузере. Один раз создай ключ для <code>ivanf197/matterbridge-melcloud-home</code>. Страница работает без сети. Сохрани резервную копию в защищённом месте.</p>
+<button id="generate">Создать ключ</button><p id="status" role="status"></p>
+<section id="result" hidden><p>В GitHub открой <b>Settings → Secrets and variables → Actions → New repository secret</b>. В поле Name введи <code>ANDROID_SIGNING_IDENTITY</code>. В поле Secret вставь всё содержимое ниже.</p>
+<textarea id="value" readonly spellcheck="false" aria-label="Значение секрета"></textarea>
+<p><button id="copy">Скопировать значение</button><button id="save">Сохранить резервную копию</button></p>
+<p>SHA-256 сертификата<br><code id="fingerprint"></code></p></section>
+<noscript>Для генерации ключа открой скачанный файл в браузере с JavaScript.</noscript>
+<script>/* BUNDLED_FORGE */</script>
+<script>
+const get = id => document.getElementById(id);
+const b64 = bytes => forge.util.encode64(bytes);
+const der = value => forge.asn1.toDer(value).getBytes();
+async function makeIdentity() {
+  const keyPair = await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:3072,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+  const raw = new Uint8Array(await crypto.subtle.exportKey('pkcs8',keyPair.privateKey));
+  const key = String.fromCharCode(...raw);
+  const rsa = forge.pki.privateKeyFromAsn1(forge.asn1.fromDer(key));
+  const cert = forge.pki.createCertificate();
+  cert.publicKey = forge.pki.setRsaPublicKey(rsa.n,rsa.e);
+  cert.serialNumber = '01' + Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+  cert.validity.notBefore = new Date(Date.now()-86400000);
+  cert.validity.notAfter = new Date(cert.validity.notBefore);
+  cert.validity.notAfter.setUTCFullYear(cert.validity.notAfter.getUTCFullYear()+50);
+  const name=[{name:'commonName',value:'Matterbridge G0 Android'}];
+  cert.setSubject(name); cert.setIssuer(name);
+  cert.sign(rsa,forge.md.sha256.create());
+  const certificate = der(forge.pki.certificateToAsn1(cert));
+  return {value:JSON.stringify({key:b64(key),cert:b64(certificate)}),fingerprint:forge.md.sha256.create().update(certificate).digest().toHex()};
+}
+get('generate').onclick=async function(){
+  this.disabled=true;
+  try {
+    const identity=await makeIdentity();
+    get('value').value=identity.value;get('fingerprint').textContent=identity.fingerprint;
+    get('result').hidden=false;get('status').textContent='Ключ готов.';
+  } catch(e) {this.disabled=false;get('status').textContent='Открой файл непосредственно в Chrome, Edge или Firefox. '+e.message;}
+};
+get('copy').onclick=async()=>{
+  try {await navigator.clipboard.writeText(get('value').value);get('status').textContent='Скопировано.';}
+  catch {get('value').focus();get('value').select();get('status').textContent='Значение выделено. Нажми «Копировать».';}
+};
+get('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([get('value').value],{type:'application/json'}));a.download='matterbridge-signing-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);};
+</script></html>

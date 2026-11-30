@@ -1,18 +1,18 @@
 # Instructions for this independent project
 
 Read PROJECT_SPEC.md completely, then NEXT_CHAT_HANDOFF.md, docs/upstream.md,
-docs/android-validation.md and docs/development-principles.md before continuing.
+docs/G0-ANDROID.md, docs/android-validation.md and docs/development-principles.md before continuing.
 User instructions override old proposed details in the specification.
 
 - Owner is ivanf197; this is independent of AndroXA. Never modify AndroXA,
   its mirrors, Actions, devices, fabrics or storage. Do not import its runtime.
 - G0 is BLOCKED until target evidence proves the acceptance criteria. Until
-  then, only research, documentation and minimal diagnostic tools. No Mitsubishi
-  implementation, template scaffold, custom Matter stack or Android APK.
+  then, work on the standalone Android APK hosting original Matterbridge and its
+  official example. The owner superseded the Termux deployment on 2026-11-30.
+  No Mitsubishi implementation, plugin template or replacement Matter stack.
 - Use original pinned Matterbridge and the official example. Do not hide a
   platform failure with network monkeypatches or platform forks.
-- Do not dispatch Actions without a user instruction to run them. G0 has no
-  workflow. Cheap local validation of diagnostic tools is permitted.
+- Do not dispatch Actions without a user instruction to run them. Run APK builds on GitHub with the Android G0 APK workflow and its granular caches.
 - Reuse artifacts only from matching semantic inputs. Never equate cache hits,
   package installation or compile success with runtime test success.
 - Apply the diagnostic and cumulative testing principles in development-principles.md.

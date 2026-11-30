@@ -1,0 +1,41 @@
+name: Restore or build Android stage
+description: Reuse only verified, exact stage outputs.
+inputs:
+  name:
+    required: true
+    description: Stage name
+  digest:
+    required: true
+    description: Semantic input digest
+  paths:
+    required: true
+    description: Disjoint output paths to cache
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@v4
+      id: restore
+      with:
+        path: |
+          ${{ inputs.paths }}
+          android/build/receipts/${{ inputs.name }}.json
+        key: android-g0-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-${{ inputs.digest }}
+    - shell: bash
+      env:
+        STAGE: ${{ inputs.name }}
+        HIT: ${{ steps.restore.outputs.cache-hit }}
+      run: |
+        if [[ "$HIT" == true ]]; then
+          python3 android/build-support/ci.py verify "$STAGE"
+          echo "| $STAGE | verified cache |" >> "$GITHUB_STEP_SUMMARY"
+        else
+          python3 android/build-support/ci.py build "$STAGE"
+          echo "| $STAGE | built |" >> "$GITHUB_STEP_SUMMARY"
+        fi
+    - uses: actions/cache/save@v4
+      if: steps.restore.outputs.cache-hit != 'true'
+      with:
+        path: |
+          ${{ inputs.paths }}
+          android/build/receipts/${{ inputs.name }}.json
+        key: android-g0-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-${{ inputs.digest }}

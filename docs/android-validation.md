@@ -4,12 +4,13 @@
 
 ## Телефон
 
-Для первого прогона указать дату, модель и Android/ABI из отчёта, версию Node и тип сети. При ошибке записать этап и код ошибки. Начать с [инструкции для Termux на телефоне](G0-TERMUX.md#phone).
+Для первого прогона указать дату, модель и Android/ABI из отчёта, версию Node и тип сети. При ошибке записать этап и код ошибки. В приложении открыть «Скопировать диагностику». [Инструкция по APK](G0-ANDROID.md)
 
 | Проверка | Результат | Наблюдение |
 |---|---|---|
 | Node видит интерфейсы, IPv6 link-local, UDP4/UDP6 и multicast на домашнем Wi-Fi | NOT RUN | |
 | Оригинальный Matterbridge запускается, UI доступен, видны Dimmer и Thermostat | NOT RUN | |
+| Работа после сворачивания и блокировки экрана (15/60 минут) | NOT RUN | |
 | Мост обнаружен другим устройством в той же сети | NOT RUN | |
 | Google Home добавил мост и управляет виртуальными устройствами | NOT RUN | |
 
@@ -22,7 +23,7 @@
 | Дата/время, длительность | UNKNOWN |
 | TV Box, SoC, RAM, питание | UNKNOWN |
 | Android release/API, ABI ОС, Node arch | UNKNOWN |
-| Termux version/channel | UNKNOWN |
+| APK / версия встроенного Node | UNKNOWN |
 | Node/npm, Matterbridge/example | UNKNOWN |
 | Ethernet/Wi-Fi, IPv6 link-local | UNKNOWN |
 | Google Matter Hub, firmware | UNKNOWN |

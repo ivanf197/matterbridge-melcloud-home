@@ -7,9 +7,11 @@ coverage/
 !.env.example
 *.log
 private-logs/
-runtime/
+/runtime/
 .matterbridge/
 .mattercert/
 *.apk
 *.tgz
 *.zip
+android/build/
+android/runtime/node_modules/

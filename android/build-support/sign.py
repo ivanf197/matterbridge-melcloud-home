@@ -1,0 +1,26 @@
+"""Sign a CI APK exclusively with the owner's enrolled Android identity."""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+source, output = sys.argv[1:3]
+identity = json.loads(os.environ.pop("ANDROID_SIGNING_IDENTITY"))
+tools = Path(os.environ["ANDROID_HOME"]) / "build-tools/37.0.0"
+with tempfile.TemporaryDirectory() as folder:
+    key, cert = (Path(folder) / name for name in ("key.der", "cert.der"))
+    for file, field in ((key, "key"), (cert, "cert")):
+        file.write_bytes(base64.b64decode(identity[field], validate=True))
+        file.chmod(0o600)
+    subprocess.run([tools / "apksigner", "sign", "--key", key, "--cert", cert, "--out", output, source], check=True)
+    verification = subprocess.check_output([tools / "apksigner", "verify", "--verbose", "--print-certs", output], text=True)
+    expected = hashlib.sha256(cert.read_bytes()).hexdigest()
+    if "Signer #1 certificate SHA-256 digest: " + expected not in verification:
+        raise ValueError("Unexpected Android signing certificate")
+    print("Verified signing certificate SHA-256", expected)
+subprocess.run([tools / "zipalign", "-c", "-P", "16", "4", output], check=True)
+subprocess.run(["unzip", "-tq", output], check=True)

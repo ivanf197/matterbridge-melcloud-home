@@ -1,0 +1,76 @@
+name: Android G0 APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/android-g0]
+permissions:
+  contents: read
+concurrency:
+  group: android-g0-build
+  cancel-in-progress: false
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check build revision
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - name: Select runner JDK and compute exact stage keys
+        id: plan
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          python3 android/build-support/ci.py plan
+          echo '| Component | Result |' >> "$GITHUB_STEP_SUMMARY"
+          echo '|---|---|' >> "$GITHUB_STEP_SUMMARY"
+      - uses: ./.github/actions/android-stage
+        with:
+          name: deps
+          digest: ${{ steps.plan.outputs.deps }}
+          paths: android/build/assets/bundle.zip
+      - uses: ./.github/actions/android-stage
+        with:
+          name: runtime
+          digest: ${{ steps.plan.outputs.runtime }}
+          paths: |
+            android/build/native/libnode.so
+            android/build/native/libc++_shared.so
+            android/build/licenses
+      - uses: ./.github/actions/android-stage
+        with:
+          name: runner
+          digest: ${{ steps.plan.outputs.runner }}
+          paths: android/build/native/libbridge_runner.so
+      - uses: ./.github/actions/android-stage
+        with:
+          name: dex
+          digest: ${{ steps.plan.outputs.dex }}
+          paths: android/build/dex/classes.dex
+      - name: Package verified outputs
+        run: python3 android/build-support/ci.py package
+      - name: Sign and verify installable APK
+        env:
+          ANDROID_SIGNING_IDENTITY: ${{ secrets.ANDROID_SIGNING_IDENTITY }}
+        run: |
+          if [[ -z "$ANDROID_SIGNING_IDENTITY" ]]; then
+            echo "::error::Create the repository secret ANDROID_SIGNING_IDENTITY, then re-run the job. Build caches are ready."
+            exit 1
+          fi
+          python3 android/build-support/sign.py android/build/aligned.apk android/build/Matterbridge-G0-arm64.apk
+          sha256sum android/build/Matterbridge-G0-arm64.apk >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Matterbridge-G0-arm64-${{ github.sha }}
+          path: android/build/Matterbridge-G0-arm64.apk
+          compression-level: 0
+          retention-days: 5
+          if-no-files-found: error
