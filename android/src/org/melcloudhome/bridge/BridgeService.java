@@ -66,8 +66,7 @@ public final class BridgeService extends Service {
             boolean startupTimeout = bridgeStarted != 0 && readySince == 0 && now - bridgeStarted >= 180_000;
             if (stalled || startupTimeout) {
                 watchdogFailure = stalled ? "Node не ответил за 120 с" : "За 180 с мост и пример не вышли онлайн";
-                p.destroy();
-                main.postDelayed(() -> { if (p.isAlive()) p.destroyForcibly(); }, 8000);
+                stopChild(p);
             } else main.postDelayed(this, 30_000);
         }
     };
@@ -120,7 +119,9 @@ public final class BridgeService extends Service {
     }
     private void stopChild() {
         java.lang.Process p = child;
-        if (p == null) return;
+        if (p != null) stopChild(p);
+    }
+    private void stopChild(java.lang.Process p) {
         // Let the upstream SIGTERM handler flush storage before a bounded fallback.
         try {
             p.getOutputStream().write("stop\n".getBytes(StandardCharsets.US_ASCII));
@@ -234,6 +235,7 @@ public final class BridgeService extends Service {
             int code = p.waitFor();
             if (probe) getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putString("diagnostic", report.toString().trim() + "\nКод сетевой диагностики: " + code).apply();
+            else if (code == 74 && !stopping) throw new IOException("Node потерял канал вывода");
             else if (code != 0 && !stopping) throw new IOException("Код процесса " + code);
             return code;
         } finally {
@@ -250,6 +252,9 @@ public final class BridgeService extends Service {
         Matcher error = ERROR.matcher(line);
         if (error.find() && !detail.contains(error.group()) && detail.length() < 150) detail += " " + error.group();
         if (probe) return;
+        // Keep only known stage names and error codes. Upstream log lines can contain setup codes.
+        if (line.contains("Start server node failed") && !detail.contains("Start server node failed"))
+            detail = " · Start server node failed" + detail;
         if (line.contains(EXAMPLE) && (line.contains("Added plugin") || line.contains("already registered"))) registered = true;
         boolean wasReady = online && loaded;
         if (line.contains("Server node for") && line.contains(" is online")) online = true;

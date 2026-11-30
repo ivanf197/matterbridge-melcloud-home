@@ -11,7 +11,8 @@
 | Node видит интерфейсы, IPv6 link-local, UDP4/UDP6 и multicast на Wi-Fi | PASS | В 18:31:51 UTC локальный preflight прошёл все 11 проверок (exit 0). На wlan0 видны IPv4 и IPv6 link-local, доступны bind UDP4/6 на 5353 и join mDNS по обоим протоколам. |
 | Регистрация официального примера | PASS | Сервис перешёл к запуску после подтверждения регистрации upstream. |
 | Локальный web UI | PASS | На SM-S918B владелец подтвердил работу интерфейса после обновления до v11. |
-| Мост онлайн, видны Dimmer и Thermostat (Auto) | Ожидает подтверждения | Проверить список Devices, затем управление с контроллера. |
+| Официальный пример и два устройства в UI | PASS | На v11 плагин Running, Dimmer и Thermostat (Auto) отмечены Online. |
+| Matter server node | BLOCKED | На Home виден Server offline. В Logs повторяется write EPIPE из AnsiLogger → console.log. Первичная причина offline пока неизвестна. |
 | Работа после сворачивания и блокировки экрана (15/60 минут) | NOT RUN | |
 | Мост обнаружен другим устройством в той же сети | NOT RUN | |
 | Google Home добавил мост и управляет виртуальными устройствами | NOT RUN | |
