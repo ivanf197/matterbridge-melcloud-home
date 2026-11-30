@@ -2,7 +2,8 @@ name: Android G0 APK
 on:
   workflow_dispatch:
   push:
-    branches: [ci/android-g0]
+    branches: [main]
+    paths: [android/build-request.txt]
 permissions:
   contents: read
 concurrency:
@@ -18,7 +19,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check build revision
-        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+        run: test "$GITHUB_REF" = refs/heads/main
       - uses: actions/setup-node@v4
         with:
           node-version: '24.22.3'
@@ -51,6 +52,7 @@ jobs:
           digest: ${{ steps.plan.outputs.runner }}
           paths: android/build/native/libbridge_runner.so
       - uses: ./.github/actions/android-stage
+        if: ${{ !cancelled() && steps.plan.outcome == 'success' }}
         with:
           name: dex
           digest: ${{ steps.plan.outputs.dex }}

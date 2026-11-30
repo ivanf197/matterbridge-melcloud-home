@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -50,14 +51,23 @@ def verify(stage):
     if record != {"key": make_key(stage), "files": {p: sha(p) for p in files}}:
         raise RuntimeError("Cache verification failed: " + stage)
 
+def install_component(component):
+    sdk_root = Path(os.environ["ANDROID_HOME"])
+    latest = sdk_root / "cmdline-tools/latest/bin/sdkmanager"
+    candidates = [latest, *sorted(sdk_root.glob("cmdline-tools/*/bin/sdkmanager"), reverse=True)]
+    executable = next((str(p) for p in candidates if p.is_file()), shutil.which("sdkmanager"))
+    if not executable:
+        raise FileNotFoundError(f"No SDK command-line tools under {sdk_root}")
+    subprocess.run([executable, f"--sdk_root={sdk_root}", component], check=True)
+
 def sdk_component(component, folder):
     if not (Path(os.environ["ANDROID_HOME"]) / folder).is_dir():
-        subprocess.run(["sdkmanager", component], check=True)
+        install_component(component)
 
 def sdk():
     sdk_component("build-tools;37.0.0", "build-tools/37.0.0")
     if not any((Path(os.environ["ANDROID_HOME"]) / "platforms" / n / "android.jar").exists() for n in ["android-37", "android-37.0"]):
-        subprocess.run(["sdkmanager", "platforms;android-37.0"], check=True)
+        install_component("platforms;android-37.0")
 
 def make(targets, supplied=()):
     args = ["make", "-j2"]
