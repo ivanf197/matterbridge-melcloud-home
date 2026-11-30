@@ -3,13 +3,13 @@ package org.melcloudhome.bridge;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.net.*;
 import android.net.wifi.WifiManager;
 import android.os.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.*;
 
 public final class BridgeService extends Service {
@@ -25,6 +25,52 @@ public final class BridgeService extends Service {
     private String phase = "Подготовка";
     private String detail = "";
     private boolean registered, online, loaded;
+    private volatile long heartbeat;
+    private volatile String watchdogFailure = "";
+    private volatile long readySince;
+    private volatile long bridgeStarted;
+    private final Map<Network, String> localNetworks = new HashMap<>();
+    private final ConnectivityManager.NetworkCallback networkEvents = new ConnectivityManager.NetworkCallback() {
+        @Override public void onLinkPropertiesChanged(Network network, LinkProperties links) {
+            List<String> addresses = new ArrayList<>();
+            for (LinkAddress addr : links.getLinkAddresses()) {
+                if (addr.getAddress() instanceof java.net.Inet4Address || addr.getAddress().isLinkLocalAddress())
+                    addresses.add(addr.toString());
+            }
+            Collections.sort(addresses);
+            String signature = links.getInterfaceName() + addresses.toString();
+            if (!signature.equals(localNetworks.put(network, signature))) networkChanged();
+        }
+        @Override public void onLost(Network network) {
+            if (localNetworks.remove(network) != null) networkChanged();
+        }
+    };
+    private final Runnable rebind = () -> {
+        if (!localNetworks.isEmpty() && bridgeStarted != 0 && !stopping) {
+            watchdogFailure = "Изменилась локальная сеть";
+            stopChild();
+        }
+    };
+    private void networkChanged() {
+        main.removeCallbacks(rebind);
+        if (bridgeStarted != 0 && !stopping) main.postDelayed(rebind, 3000);
+    }
+
+    private boolean destroyed;
+    private final Runnable watchdog = new Runnable() {
+        @Override public void run() {
+            java.lang.Process p = child;
+            if (stopping || p == null || !p.isAlive()) return;
+            long now = SystemClock.uptimeMillis();
+            boolean stalled = now - heartbeat >= 120_000;
+            boolean startupTimeout = bridgeStarted != 0 && readySince == 0 && now - bridgeStarted >= 180_000;
+            if (stalled || startupTimeout) {
+                watchdogFailure = stalled ? "Node не ответил за 120 с" : "За 180 с мост и пример не вышли онлайн";
+                p.destroy();
+                main.postDelayed(() -> { if (p.isAlive()) p.destroyForcibly(); }, 8000);
+            } else main.postDelayed(this, 30_000);
+        }
+    };
 
     static boolean wanted(Context c) { return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("wanted", false); }
     static boolean lanAllowed(Context c) { return Build.VERSION.SDK_INT < 37 || c.checkSelfPermission(LAN) == PackageManager.PERMISSION_GRANTED; }
@@ -32,6 +78,9 @@ public final class BridgeService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        NetworkRequest lan = new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET).build();
+        getSystemService(ConnectivityManager.class).registerNetworkCallback(lan, networkEvents, main);
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(CHANNEL, "Работа моста", NotificationManager.IMPORTANCE_LOW));
     }
@@ -58,9 +107,13 @@ public final class BridgeService extends Service {
             return START_NOT_STICKY;
         }
         if (!lanAllowed(this) || (intent == null && !wanted(this))) { stopSelf(); return START_NOT_STICKY; }
-        if (worker != null) return stopping ? START_NOT_STICKY : START_STICKY;
+        if (worker != null) {
+            if (stopping && intent != null) getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("wanted", true).apply();
+            return START_STICKY;
+        }
+        stopping = false;
         startForeground(1, notification("Подготовка"));
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("wanted", true).remove("diagnostic").apply();
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("wanted", true).remove("diagnostic").remove("lastFailure").apply();
         worker = new Thread(this::runBridge, "bridge-host");
         worker.start();
         return START_STICKY;
@@ -77,10 +130,53 @@ public final class BridgeService extends Service {
     }
 
     private void runBridge() {
-        WifiManager.MulticastLock multicast = null;
-        String ending;
+        PowerManager.WakeLock cpu = getSystemService(PowerManager.class)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Matterbridge:runtime");
+        cpu.acquire();
         try {
-            status(phase);
+            supervise();
+        } finally {
+            cpu.release();
+        }
+    }
+
+    private void supervise() {
+        int failures = 0;
+        while (!stopping) {
+            readySince = 0;
+            registered = online = loaded = false;
+            watchdogFailure = "";
+            try {
+                runAttempt();
+            } catch (Exception ex) {
+                if (stopping) break;
+                if (readySince > 0 && SystemClock.uptimeMillis() - readySince >= 300_000) failures = 0;
+                int waitSeconds = Math.min(300, 5 << Math.min(failures, 6));
+                failures = Math.min(failures + 1, 7);
+                String reason = watchdogFailure.isEmpty() ? ex.getClass().getSimpleName() + ": " + ex.getMessage() : watchdogFailure;
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("lastFailure", Instant.now() + " · " + phase + " · " + reason + detail).apply();
+                status("Сбой · следующая попытка через " + waitSeconds + " с");
+                try { Thread.sleep(waitSeconds * 1000L); }
+                catch (InterruptedException interrupted) { if (stopping) break; }
+            }
+        }
+        main.post(() -> {
+            if (destroyed) return;
+            worker = null;
+            if (wanted(this) && lanAllowed(this)) {
+                onStartCommand(new Intent(this, BridgeService.class), 0, 0);
+                return;
+            }
+            status("Остановлен");
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf();
+        });
+    }
+
+    private void runAttempt() throws IOException, InterruptedException {
+        WifiManager.MulticastLock multicast = null;
+        try {
+            setPhase("Подготовка");
             RuntimeFiles files = new RuntimeFiles(this);
             files.prepare(this);
             WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
@@ -94,24 +190,14 @@ public final class BridgeService extends Service {
             execute(files, false, files.cli.getPath(), "--add", files.plugin.getPath(), "--homedir", files.home.getPath(), "--nosudo", "--no-ansi");
             if (!registered) throw new IOException("Upstream не подтвердил регистрацию примера");
             setPhase("Запуск оригинального Matterbridge");
+            bridgeStarted = SystemClock.uptimeMillis();
             int exit = execute(files, false, files.cli.getPath(), "--homedir", files.home.getPath(), "--bridge", "--novirtual",
                     "--nosudo", "--no-ansi", "--frontend", "8283", "--bind", "127.0.0.1", "--port", "5540");
             throw new IOException("Процесс моста завершился, код " + exit);
-        } catch (Exception ex) {
-            ending = stopping ? "Остановлен" : phase + " — " + ex.getClass().getSimpleName() + ": " + ex.getMessage() + detail;
         } finally {
-            java.lang.Process p = child;
-            if (p != null && p.isAlive()) p.destroyForcibly();
             if (multicast != null && multicast.isHeld()) multicast.release();
+            bridgeStarted = 0;
         }
-        String result = ending;
-        main.post(() -> {
-            stopping = true;
-            status(result);
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("wanted", false).apply();
-            stopForeground(STOP_FOREGROUND_REMOVE);
-            stopSelf();
-        });
     }
     private void setPhase(String next) throws InterruptedException {
         if (stopping) throw new InterruptedException();
@@ -134,8 +220,10 @@ public final class BridgeService extends Service {
         env.put("MATTERBRIDGE_LINK_LOCAL_PLUGINS", "false");
         env.put("NO_COLOR", "1");
         java.lang.Process p = builder.start();
+        heartbeat = SystemClock.uptimeMillis();
         child = p;
         if (stopping) { p.destroyForcibly(); throw new InterruptedException(); }
+        main.postDelayed(watchdog, 30_000);
         StringBuilder report = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
@@ -151,9 +239,14 @@ public final class BridgeService extends Service {
         } finally {
             if (p.isAlive()) p.destroyForcibly();
             child = null;
+            main.removeCallbacks(watchdog);
         }
     }
     private void inspect(String line, boolean probe) {
+        if ("G0_NODE_ALIVE".equals(line)) {
+            heartbeat = SystemClock.uptimeMillis();
+            return;
+        }
         Matcher error = ERROR.matcher(line);
         if (error.find() && !detail.contains(error.group()) && detail.length() < 150) detail += " " + error.group();
         if (probe) return;
@@ -161,9 +254,15 @@ public final class BridgeService extends Service {
         boolean wasReady = online && loaded;
         if (line.contains("Server node for") && line.contains(" is online")) online = true;
         if (line.contains("Loaded plugin") && line.contains(EXAMPLE)) loaded = true;
-        if (!wasReady && online && loaded) status("Мост онлайн · официальный пример загружен");
+        if (!wasReady && online && loaded) {
+            readySince = SystemClock.uptimeMillis();
+            status("Мост онлайн · официальный пример загружен");
+        }
     }
     @Override public void onDestroy() {
+        destroyed = true;
+        main.removeCallbacks(rebind);
+        getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networkEvents);
         stopping = true;
         if (worker != null && worker.isAlive()) { worker.interrupt(); stopChild(); }
         super.onDestroy();

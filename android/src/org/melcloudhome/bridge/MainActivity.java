@@ -29,6 +29,17 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         panel.addView(title);
         button(panel, "Запустить мост", v -> requestStart());
         button(panel, "Остановить", v -> startService(new Intent(this, BridgeService.class).setAction(BridgeService.STOP)));
+        button(panel, "Настроить работу во сне", v -> {
+            String action = exempt() ? android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+                    : android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS;
+            Intent settings = new Intent(action);
+            if (!exempt()) settings.setData(Uri.parse("package:" + getPackageName()));
+            try { startActivity(settings); }
+            catch (ActivityNotFoundException ex) {
+                startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName())));
+            }
+        });
         button(panel, "Открыть Matterbridge", v -> {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:8283"))); }
             catch (ActivityNotFoundException ex) { toast("На устройстве нет браузера"); }
@@ -71,11 +82,19 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         else toast("Разреши приложению доступ к локальной сети в настройках Android");
     }
     private void toast(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
+    private boolean exempt() {
+        return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        status.setText(report());
+    }
     private String report() {
         String summary = prefs.getString("status", "Мост ещё не запускался");
         String diagnostic = prefs.getString("diagnostic", "");
         return Build.MODEL + " · Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")\n"
-                + summary + (diagnostic.isEmpty() ? "" : "\n\n" + diagnostic);
+                + "Исключение энергосбережения: " + (exempt() ? "включено" : "не включено")
+                + "\n" + summary + "\n" + prefs.getString("lastFailure", "") + (diagnostic.isEmpty() ? "" : "\n\n" + diagnostic);
     }
     @Override protected void onStart() {
         super.onStart();
