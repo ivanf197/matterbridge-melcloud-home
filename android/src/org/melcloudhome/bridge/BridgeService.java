@@ -22,6 +22,20 @@ public final class BridgeService extends Service {
     private volatile boolean stopping;
     private volatile java.lang.Process child;
     private Thread worker;
+    private StartupTrace trace = new StartupTrace();
+    private android.content.SharedPreferences prefs() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
+    private void saveTrace() {
+        prefs().edit().putString("startupTrace", trace.toString()).putBoolean("traceFinished", trace.finished).apply();
+    }
+    private void note(String event) { if (trace.add(event)) saveTrace(); }
+    private void newTrace() {
+        String previous = prefs().getString("startupTrace", "");
+        trace = new StartupTrace();
+        trace.add("Начата попытка запуска");
+        SharedPreferences.Editor edit = prefs().edit();
+        if (!previous.isEmpty()) edit.putString("previousTrace", previous + prefs().getString("stopRequest", ""));
+        edit.putString("startupTrace", trace.toString()).putBoolean("traceFinished", false).remove("stopRequest").apply();
+    }
     private String phase = "Подготовка";
     private String detail = "";
     private boolean registered, online, loaded;
@@ -106,6 +120,11 @@ public final class BridgeService extends Service {
             return START_NOT_STICKY;
         }
         if (!lanAllowed(this) || (intent == null && !wanted(this))) { stopSelf(); return START_NOT_STICKY; }
+        if (intent != null && intent.getStringExtra("capture") != null) {
+            SharedPreferences.Editor edit = prefs().edit().putString("captureAck", intent.getStringExtra("capture"));
+            if (worker == null || stopping) edit.putBoolean("traceFinished", false);
+            edit.apply();
+        }
         if (worker != null) {
             if (stopping && intent != null) getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("wanted", true).apply();
             return START_STICKY;
@@ -122,11 +141,16 @@ public final class BridgeService extends Service {
         if (p != null) stopChild(p);
     }
     private void stopChild(java.lang.Process p) {
+        prefs().edit().putString("stopRequest", Instant.now() + " · " +
+                (watchdogFailure.isEmpty() ? "Остановка сервиса" : watchdogFailure)).apply();
         // Let the upstream SIGTERM handler flush storage before a bounded fallback.
         try {
             p.getOutputStream().write("stop\n".getBytes(StandardCharsets.US_ASCII));
             p.getOutputStream().flush();
-        } catch (IOException ignored) { p.destroy(); }
+        } catch (IOException ignored) {
+            // A failed control write must not close the stdout reader during shutdown.
+            // The deadline below still terminates an unresponsive process.
+        }
         main.postDelayed(() -> { if (p.isAlive()) p.destroyForcibly(); }, 8000);
     }
 
@@ -144,12 +168,15 @@ public final class BridgeService extends Service {
     private void supervise() {
         int failures = 0;
         while (!stopping) {
+            newTrace();
             readySince = 0;
             registered = online = loaded = false;
             watchdogFailure = "";
             try {
                 runAttempt();
             } catch (Exception ex) {
+                trace.finished = true;
+                note("Попытка завершилась с ошибкой");
                 if (stopping) break;
                 if (readySince > 0 && SystemClock.uptimeMillis() - readySince >= 300_000) failures = 0;
                 int waitSeconds = Math.min(300, 5 << Math.min(failures, 6));
@@ -204,6 +231,7 @@ public final class BridgeService extends Service {
         if (stopping) throw new InterruptedException();
         phase = next;
         detail = "";
+        note(next);
         status(phase);
     }
     private int execute(RuntimeFiles files, boolean probe, String... args) throws IOException, InterruptedException {
@@ -220,6 +248,9 @@ public final class BridgeService extends Service {
         env.put("TMPDIR", getCacheDir().getPath());
         env.put("MATTERBRIDGE_LINK_LOCAL_PLUGINS", "false");
         env.put("NO_COLOR", "1");
+        File pipeMarker = new File(getCacheDir(), "node-output-error");
+        java.nio.file.Files.deleteIfExists(pipeMarker.toPath());
+        env.put("BRIDGE_OUTPUT_ERROR_FILE", pipeMarker.getPath());
         java.lang.Process p = builder.start();
         heartbeat = SystemClock.uptimeMillis();
         child = p;
@@ -233,8 +264,18 @@ public final class BridgeService extends Service {
                 inspect(line, probe);
             }
             int code = p.waitFor();
-            if (probe) getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putString("diagnostic", report.toString().trim() + "\nКод сетевой диагностики: " + code).apply();
+            if (pipeMarker.isFile()) {
+                try (BufferedReader marker = new BufferedReader(new FileReader(pipeMarker))) {
+                    String event = marker.readLine();
+                    if (event != null && event.matches("[0-9T:.Z-]{24} (stdout|stderr) (EPIPE|OTHER)"))
+                        note("Ошибка записи Node: " + event);
+                }
+            }
+            if (!probe) note("Код завершения Node: " + code);
+            if (probe) {
+                prefs().edit().putString("diagnostic", report.toString().trim() + "\nКод сетевой диагностики: " + code).apply();
+                note("Локальная проверка UDP: код " + code);
+            }
             else if (code == 74 && !stopping) throw new IOException("Node потерял канал вывода");
             else if (code != 0 && !stopping) throw new IOException("Код процесса " + code);
             return code;
@@ -252,6 +293,7 @@ public final class BridgeService extends Service {
         Matcher error = ERROR.matcher(line);
         if (error.find() && !detail.contains(error.group()) && detail.length() < 150) detail += " " + error.group();
         if (probe) return;
+        if (trace.observe(line)) saveTrace();
         // Keep only known stage names and error codes. Upstream log lines can contain setup codes.
         if (line.contains("Start server node failed") && !detail.contains("Start server node failed"))
             detail = " · Start server node failed" + detail;

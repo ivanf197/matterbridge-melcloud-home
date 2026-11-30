@@ -1,1 +1,1 @@
-G0: package Android web UI fix for missing CPU telemetry.
+G0: build one-tap phone startup report and broken output pipe fix.

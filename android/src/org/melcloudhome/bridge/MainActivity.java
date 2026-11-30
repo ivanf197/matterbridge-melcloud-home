@@ -10,8 +10,51 @@ import android.widget.*;
 import java.util.ArrayList;
 
 public final class MainActivity extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
-    private TextView status;
     private SharedPreferences prefs;
+    private TextView status;
+    private Button collect;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private long deadline;
+    private String request;
+    private boolean foreground;
+    private final Runnable finishCapture = () -> {
+        if (!foreground || request == null) return;
+        if (SystemClock.elapsedRealtime() < deadline &&
+                !(request.equals(prefs.getString("captureAck", "")) && prefs.getBoolean("traceFinished", false))) return;
+        String previous = prefs.getString("previousTrace", "");
+        String trace = prefs.getString("startupTrace", "");
+        String stop = prefs.getString("stopRequest", "");
+        String failure = prefs.getString("lastFailure", "");
+        String result = Build.MODEL + " · Android " + Build.VERSION.RELEASE + " · " + java.time.Instant.now() +
+                "\n" + prefs.getString("status", "Сервис ещё не запущен") +
+                "\nТекущая попытка\n" + trace +
+                (stop.isEmpty() ? "" : stop + "\n") +
+                (failure.isEmpty() ? "" : "Последний сбой: " + failure + "\n") +
+                (previous.isEmpty() ? "" : "\nПредыдущая попытка\n" + previous);
+        if (!BridgeService.lanAllowed(this)) result += "\nДоступ к локальной сети запрещён.";
+        else if (!prefs.getBoolean("traceFinished", false)) result += "\nОкно наблюдения завершено, итог запуска ещё не получен.";
+        getSystemService(android.content.ClipboardManager.class)
+                .setPrimaryClip(ClipData.newPlainText("Matterbridge G0", result));
+        request = null;
+        collect.setEnabled(true);
+        collect.setText("Проверить мост и скопировать отчёт");
+        toast("Отчёт скопирован. Вставь его в чат.");
+    };
+    private void scheduleCapture() {
+        handler.removeCallbacks(finishCapture);
+        if (request == null || !foreground) return;
+        long left = Math.max(0, deadline - SystemClock.elapsedRealtime());
+        boolean ready = request.equals(prefs.getString("captureAck", "")) && prefs.getBoolean("traceFinished", false);
+        handler.postDelayed(finishCapture, ready ? Math.min(1000, left) : left);
+    }
+    private void collectReport() {
+        collect.setEnabled(false);
+        collect.setText("Собираю отчёт…");
+        request = java.util.UUID.randomUUID().toString();
+        deadline = SystemClock.elapsedRealtime() + 60_000;
+        requestStart();
+        scheduleCapture();
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -44,11 +87,15 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:8283"))); }
             catch (ActivityNotFoundException ex) { toast("На устройстве нет браузера"); }
         });
-        button(panel, "Скопировать диагностику", v -> {
-            android.content.ClipboardManager cb = getSystemService(android.content.ClipboardManager.class);
-            cb.setPrimaryClip(ClipData.newPlainText("Matterbridge G0", report()));
-            toast("Диагностика скопирована");
-        });
+        collect = new Button(this);
+        collect.setText("Проверить мост и скопировать отчёт");
+        collect.setOnClickListener(v -> collectReport());
+        panel.addView(collect);
+        if (state != null) {
+            request = state.getString("request");
+            deadline = state.getLong("deadline");
+            if (request != null) { collect.setEnabled(false); collect.setText("Собираю отчёт…"); }
+        }
         status = new TextView(this);
         status.setPadding(0, space, 0, 0);
         status.setTextIsSelectable(true);
@@ -78,8 +125,11 @@ public final class MainActivity extends Activity implements SharedPreferences.On
     }
 
     private void startBridge() {
-        if (BridgeService.lanAllowed(this)) startForegroundService(new Intent(this, BridgeService.class));
-        else toast("Разреши приложению доступ к локальной сети в настройках Android");
+        if (BridgeService.lanAllowed(this)) startForegroundService(new Intent(this, BridgeService.class).putExtra("capture", request));
+        else {
+            toast("Разреши приложению доступ к локальной сети в настройках Android");
+            if (request != null) { deadline = 0; scheduleCapture(); }
+        }
     }
     private void toast(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
     private boolean exempt() {
@@ -98,12 +148,24 @@ public final class MainActivity extends Activity implements SharedPreferences.On
     }
     @Override protected void onStart() {
         super.onStart();
+        foreground = true;
         prefs.registerOnSharedPreferenceChangeListener(this);
+        scheduleCapture();
         status.setText(report());
     }
     @Override protected void onStop() {
+        foreground = false;
+        handler.removeCallbacks(finishCapture);
         prefs.unregisterOnSharedPreferenceChangeListener(this);
         super.onStop();
     }
-    @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) { status.setText(report()); }
+    @Override public void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("request", request);
+        out.putLong("deadline", deadline);
+    }
+    @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) {
+        status.setText(report());
+        scheduleCapture();
+    }
 }
