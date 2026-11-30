@@ -1,1 +1,1 @@
-G0: build one-tap phone startup report and broken output pipe fix.
+G0: test Matter UDP port conflict recovery on the phone.

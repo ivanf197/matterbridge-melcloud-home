@@ -13,6 +13,17 @@ final class StartupTrace {
             + "NoAddressAvailableError|ImplementationError|StorageError|InternalError|ValidationError|"
             + "InitializationError|DependencyError|TypeError|RangeError|Unknown interface|No IPv[46] addresses|"
             + "Cannot bind|addMembership|setMulticastInterface|setMulticastTTL|uv_interface_addresses)\\b");
+    // NodeJsUdpSocket 0.18.1 spells EADDRINUSE out but prints other codes literally.
+    private static final Pattern UDP_BIND = Pattern.compile(
+            "Cannot bind (?:to )?([0-9a-fA-F:.{}]+(?:%[a-zA-Z0-9_.-]+)?):([0-9]{1,5}) "
+            + "(?:because port is already in use|\\(code (E[A-Z0-9_]{1,48}|undefined)\\))");
+    private boolean startingFailed;
+    int occupiedPort = -1;
+    void beginServer() {
+        startingFailed = false;
+        occupiedPort = -1;
+        finished = false;
+    }
     private static final Pattern FRAME = Pattern.compile(
             "/([A-Za-z][A-Za-z0-9_.-]{0,60}\\.(?:m?js|cjs)):(\\d{1,6}):(\\d{1,5})\\)?$");
     private final LinkedHashSet<String> events = new LinkedHashSet<>();
@@ -28,6 +39,7 @@ final class StartupTrace {
     boolean observe(String line) {
         String stage = "";
         if (line.contains("Start server node failed")) {
+            startingFailed = true;
             stage = "Ошибка запуска Matter-сервера";
             finished = true;
             contextLines = 20;
@@ -49,6 +61,18 @@ final class StartupTrace {
             contextLines = 20;
         }
         boolean changed = add(stage);
+        if (startingFailed && contextLines > 0) {
+            Matcher bind = UDP_BIND.matcher(line);
+            if (bind.find()) {
+                String host = bind.group(1);
+                String family = host.contains(":") ? "UDP6" : "UDP4";
+                String address = host.equals("{::}") || host.equals("::") || host.equals("0.0.0.0") ? "wildcard" : "interface";
+                int port = Integer.parseInt(bind.group(2));
+                String code = bind.group(3) == null ? "EADDRINUSE" : bind.group(3);
+                changed |= add(family + " bind " + address + ":" + port + " " + code);
+                if (code.equals("EADDRINUSE")) occupiedPort = port;
+            }
+        }
         if (contextLines > 0) {
             contextLines--;
             Matcher cause = CAUSE.matcher(line);

@@ -43,6 +43,9 @@ public final class BridgeService extends Service {
     private volatile String watchdogFailure = "";
     private volatile long readySince;
     private volatile long bridgeStarted;
+    private static final int DEFAULT_PORT = 5540, PORT_COUNT = 4;
+    private int serverPort, portsTried;
+    private boolean retryPort;
     private final Map<Network, String> localNetworks = new HashMap<>();
     private final ConnectivityManager.NetworkCallback networkEvents = new ConnectivityManager.NetworkCallback() {
         @Override public void onLinkPropertiesChanged(Network network, LinkProperties links) {
@@ -218,10 +221,20 @@ public final class BridgeService extends Service {
             execute(files, false, files.cli.getPath(), "--add", files.plugin.getPath(), "--homedir", files.home.getPath(), "--nosudo", "--no-ansi");
             if (!registered) throw new IOException("Upstream не подтвердил регистрацию примера");
             setPhase("Запуск оригинального Matterbridge");
-            bridgeStarted = SystemClock.uptimeMillis();
-            int exit = execute(files, false, files.cli.getPath(), "--homedir", files.home.getPath(), "--bridge", "--novirtual",
-                    "--nosudo", "--no-ansi", "--frontend", "8283", "--bind", "127.0.0.1", "--port", "5540");
-            throw new IOException("Процесс моста завершился, код " + exit);
+            serverPort = prefs().getInt("lastOnlinePort", DEFAULT_PORT);
+            for (portsTried = 1; portsTried <= PORT_COUNT; portsTried++) {
+                if (stopping) throw new InterruptedException();
+                trace.beginServer();
+                retryPort = false;
+                online = loaded = false;
+                bridgeStarted = SystemClock.uptimeMillis();
+                note("Порт Matter: " + serverPort);
+                int exit = execute(files, false, files.cli.getPath(), "--homedir", files.home.getPath(), "--bridge", "--novirtual",
+                        "--nosudo", "--no-ansi", "--frontend", "8283", "--bind", "127.0.0.1", "--port", Integer.toString(serverPort));
+                if (!retryPort) throw new IOException("Процесс моста завершился, код " + exit);
+                serverPort = DEFAULT_PORT + (serverPort - DEFAULT_PORT + 1) % PORT_COUNT;
+                watchdogFailure = "";
+            }
         } finally {
             if (multicast != null && multicast.isHeld()) multicast.release();
             bridgeStarted = 0;
@@ -277,7 +290,7 @@ public final class BridgeService extends Service {
                 note("Локальная проверка UDP: код " + code);
             }
             else if (code == 74 && !stopping) throw new IOException("Node потерял канал вывода");
-            else if (code != 0 && !stopping) throw new IOException("Код процесса " + code);
+            else if (code != 0 && !(bridgeStarted != 0 && retryPort) && !stopping) throw new IOException("Код процесса " + code);
             return code;
         } finally {
             if (p.isAlive()) p.destroyForcibly();
@@ -293,7 +306,17 @@ public final class BridgeService extends Service {
         Matcher error = ERROR.matcher(line);
         if (error.find() && !detail.contains(error.group()) && detail.length() < 150) detail += " " + error.group();
         if (probe) return;
-        if (trace.observe(line)) saveTrace();
+        boolean wasFinished = trace.finished;
+        boolean changed = trace.observe(line);
+        if (bridgeStarted != 0 && readySince == 0 && !stopping && !retryPort &&
+                portsTried < PORT_COUNT && trace.occupiedPort == serverPort) {
+            retryPort = true;
+            watchdogFailure = "UDP " + serverPort + " занят, повтор на другом порту";
+            changed |= trace.add(watchdogFailure);
+            stopChild();
+        }
+        if (retryPort) trace.finished = false;
+        if (changed || trace.finished != wasFinished) saveTrace();
         // Keep only known stage names and error codes. Upstream log lines can contain setup codes.
         if (line.contains("Start server node failed") && !detail.contains("Start server node failed"))
             detail = " · Start server node failed" + detail;
@@ -302,6 +325,7 @@ public final class BridgeService extends Service {
         if (line.contains("Server node for") && line.contains(" is online")) online = true;
         if (line.contains("Loaded plugin") && line.contains(EXAMPLE)) loaded = true;
         if (!wasReady && online && loaded) {
+            prefs().edit().putInt("lastOnlinePort", serverPort).apply();
             readySince = SystemClock.uptimeMillis();
             status("Мост онлайн · официальный пример загружен");
         }
