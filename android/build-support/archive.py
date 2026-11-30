@@ -20,7 +20,7 @@ elif sys.argv[1] == "apk":
     shutil.copyfile("build/resources.apk", out)
     with ZipFile(out, "a", compression=ZIP_DEFLATED) as z:
         for src, dst in [
-            ("build/assets/bundle.zip", "bundle.zip"), ("build/assets/bundle.id", "bundle.id"),
+            ("build/assets/ui-bundle.zip", "bundle.zip"), ("build/assets/bundle.id", "bundle.id"),
             ("runtime/bridge.cjs", "bridge.cjs"), ("../scripts/g0-diagnostics.mjs", "g0-diagnostics.mjs"),
             ("../examples/g0-example.config.json", "example.json"),
         ]:

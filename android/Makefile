@@ -52,7 +52,10 @@ build/assets/bundle.zip: build/npm/.ready build-support/archive.py
 	mkdir -p $(@D)
 	python3 build-support/archive.py bundle $@
 
-build/assets/bundle.id: build/assets/bundle.zip runtime/bridge.cjs ../scripts/g0-diagnostics.mjs ../examples/g0-example.config.json
+build/assets/ui-bundle.zip: build/assets/bundle.zip build-support/frontend.py build-support/ui-status.js
+	python3 build-support/frontend.py $< $@
+
+build/assets/bundle.id: build/assets/ui-bundle.zip runtime/bridge.cjs ../scripts/g0-diagnostics.mjs ../examples/g0-example.config.json
 	sha256sum $^ | sha256sum | cut -d' ' -f1 > $@
 
 build/licenses/ndk.txt: $(NDK)/NOTICE

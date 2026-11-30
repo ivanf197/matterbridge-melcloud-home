@@ -1,1 +1,1 @@
-G0: signed update for screen-off operation and automatic bridge recovery.
+G0: package Android web UI fix for missing CPU telemetry.
