@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -17,9 +18,11 @@ with tempfile.TemporaryDirectory() as folder:
         file.write_bytes(base64.b64decode(identity[field], validate=True))
         file.chmod(0o600)
     subprocess.run([tools / "apksigner", "sign", "--key", key, "--cert", cert, "--out", output, source], check=True)
-    verification = subprocess.check_output([tools / "apksigner", "verify", "--verbose", "--print-certs", output], text=True)
+    verification = subprocess.check_output([tools / "apksigner", "verify", "--verbose", "--print-certs-pem", output], text=True)
     expected = hashlib.sha256(cert.read_bytes()).hexdigest()
-    if "Signer #1 certificate SHA-256 digest: " + expected not in verification:
+    pem_blocks = re.findall(r"-----BEGIN CERTIFICATE-----([^-]+)-----END CERTIFICATE-----", verification)
+    actual = {hashlib.sha256(base64.b64decode(block)).hexdigest() for block in pem_blocks}
+    if actual != {expected}:
         raise ValueError("Unexpected Android signing certificate")
     print("Verified signing certificate SHA-256", expected)
 subprocess.run([tools / "zipalign", "-c", "-P", "16", "4", output], check=True)

@@ -1,1 +1,1 @@
-G0: first signed phone build on main.
+G0: verify signing identity on the signed APK and reuse the four cached build stages.
